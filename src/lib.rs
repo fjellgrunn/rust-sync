@@ -1,7 +1,7 @@
 //! Pure disconnected-edit reconciliation. Atomically commit the private next state.
 use fjell_schema::{Domain, Invalid, identity, item, key, patch, project};
 use serde_json::{Value as V, json};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     State,
@@ -84,6 +84,79 @@ pub fn start(d: &Domain, scope: &str, raw: &V) -> Result<V> {
         json!({"format":"fjell.authority/1","scope":scope,"domain":d.as_value()["name"],"version":d.as_value()["version"],"revision":1,"record":record,"changed":changed,"receipts":[]}),
     )
 }
+/// Validate persisted edits and outcomes in order. A retried edit must have one reply.
+fn journal(d: &Domain, s: &V, views: &V) -> Result<()> {
+    let mut seen = HashSet::new();
+    let mut rev = 1u64;
+    let mut confirmed: HashMap<&str, &V> = HashMap::new();
+    let mut witnessed = HashSet::new();
+    for r in s["receipts"].as_array().ok_or(Error::State)? {
+        let (e, o) = (&r["edit"], &r["outcome"]);
+        check(
+            r.as_object().is_some_and(|m| m.len() == 3)
+                && token(&r["actor"])
+                && shape(e, &["id", "key", "view", "changes"])
+                && e["format"] == "fjell.edit/1"
+                && token(&e["id"])
+                && e["domain"] == s["domain"]
+                && e["scope"] == s["scope"]
+                && equal(&e["version"], &s["version"])
+                && equal(&e["key"], &s["record"]["key"])
+                && seen.insert((r["actor"].as_str(), e["id"].as_str())),
+            Error::State,
+        )?;
+        let base = number(&e["revision"]).ok_or(Error::State)?;
+        let view = e["view"].as_str().ok_or(Error::State)?;
+        let allowed = names(&views[view]).map_err(|_| Error::State)?;
+        patch(d, &s["record"], &e["changes"], &allowed).map_err(|_| Error::State)?;
+        let conflicts = names(&o["conflicts"]).map_err(|_| Error::State)?;
+        let invalidated = names(&o["invalidated"]).map_err(|_| Error::State)?;
+        check(
+            base <= rev
+                && o.as_object().is_some_and(|m| m.len() == 4)
+                && conflicts.iter().all(|k| e["changes"].get(*k).is_some())
+                && invalidated.iter().all(|k| views.get(*k).is_some()),
+            Error::State,
+        )?;
+        match o["status"].as_str() {
+            Some("applied") if conflicts.is_empty() && invalidated.contains(&view) => rev += 1,
+            Some("unchanged") if invalidated.is_empty() && conflicts.is_empty() => {}
+            Some("conflict") if invalidated.is_empty() && !conflicts.is_empty() && base < rev => {}
+            _ => return Err(Error::State),
+        }
+        if o["status"] != "conflict" {
+            for (field, value) in e["changes"].as_object().ok_or(Error::State)? {
+                let marker = number(&s["changed"][field]).ok_or(Error::State)?;
+                if let Some(previous) = confirmed.insert(field, value)
+                    && !equal(previous, value)
+                {
+                    check(o["status"] == "applied" && marker >= rev, Error::State)?;
+                }
+                if o["status"] == "applied" && marker == rev {
+                    witnessed.insert(field.as_str());
+                }
+            }
+        }
+        check(number(&o["revision"]) == Some(rev), Error::State)?;
+    }
+    let markers = s["changed"].as_object().ok_or(Error::State)?;
+    check(
+        rev == 1 || markers.values().any(|v| number(v) == Some(rev)),
+        Error::State,
+    )?;
+    check(
+        markers
+            .iter()
+            .all(|(k, v)| number(v) == Some(1) || witnessed.contains(k.as_str())),
+        Error::State,
+    )?;
+    check(
+        confirmed.iter().all(|(f, v)| equal(&s["record"][*f], v)),
+        Error::State,
+    )?;
+    check(number(&s["revision"]) == Some(rev), Error::State)
+}
+
 fn authorize<'a>(d: &'a Domain, s: &V, g: &V) -> Result<&'a V> {
     let revision = number(&s["revision"]).ok_or(Error::State)?;
     check(
@@ -131,7 +204,8 @@ fn authorize<'a>(d: &'a Domain, s: &V, g: &V) -> Result<&'a V> {
 }
 /// Produce a revisioned projection. The device does not receive the server's record.
 pub fn checkout(d: &Domain, s: &V, g: &V) -> Result<V> {
-    authorize(d, s, g)?;
+    let kind = authorize(d, s, g)?;
+    journal(d, s, &kind["views"])?;
     let view = project(d, &s["record"], g["view"].as_str().ok_or(Error::Scope)?)?;
     Ok(
         json!({"format":"fjell.checkout/1","domain":s["domain"],"scope":s["scope"],"version":s["version"],"revision":s["revision"],"view":view}),
@@ -185,13 +259,20 @@ pub fn reconcile(d: &Domain, s: &V, request: &V, g: &V, at: &str) -> Result<V> {
     )?;
     let mut candidate = patch(d, &s["record"], &request["changes"], &writable)?;
     let receipts = s["receipts"].as_array().ok_or(Error::State)?;
+    check(
+        receipts.len() < 4096
+            || receipts
+                .iter()
+                .any(|r| r["actor"] == g["actor"] && r["edit"]["id"] == request["id"]),
+        Error::Capacity,
+    )?;
+    journal(d, s, &kind["views"])?;
     for r in receipts {
         if r["actor"] == g["actor"] && r["edit"]["id"] == request["id"] {
             check(equal(&r["edit"], request), Error::Reused)?;
             return Ok(json!({"next":s,"outcome":r["outcome"],"replayed":true}));
         }
     }
-    check(receipts.len() < 4096, Error::Capacity)?;
     let mut conflicts = BTreeSet::new();
     let mut changed = BTreeSet::new();
     for f in changes.keys() {

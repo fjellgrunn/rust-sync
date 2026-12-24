@@ -119,3 +119,74 @@ fn coupled_fields() {
     assert_eq!(b["outcome"]["conflicts"], json!(["amountMinor"]));
     assert_eq!(b["next"]["record"]["category"], "books");
 }
+
+#[test]
+fn validate_saved_receipts_and_distinct_actors() {
+    let d = domain(&read("cup")).unwrap();
+    let f = read("offline");
+    let g = &f["grant"];
+    let s = start(&d, g["scope"].as_str().unwrap(), &f["record"]).unwrap();
+    let req = edit(&checkout(&d, &s, g).unwrap(), "try-1", &json!({"shirt":11})).unwrap();
+    let first = reconcile(&d, &s, &req, g, AT).unwrap();
+    let accepted = &first["next"];
+    for i in 0..11 {
+        let mut damaged = accepted.clone();
+        match i {
+            0 => damaged["receipts"] = json!([]),
+            1 => damaged["receipts"] = json!([accepted["receipts"][0], accepted["receipts"][0]]),
+            2 => damaged["receipts"][0]["outcome"]["revision"] = json!(10),
+            3 => damaged["receipts"][0]["outcome"]["unrelated"] = json!("extra data"),
+            4 => damaged["receipts"][0]["edit"]["key"]["pk"] = json!(1),
+            5 => damaged["receipts"][0]["outcome"]["conflicts"] = json!(["shirt"]),
+            6 => damaged["receipts"][0]["outcome"]["invalidated"] = json!(["unknown"]),
+            7 => damaged["receipts"][0]["edit"]["changes"] = json!({"shirt":100}),
+            8 => damaged["receipts"][0]["edit"]["changes"] = json!({"shirt":12}),
+            9 => damaged["changed"]["shirt"] = json!(1),
+            _ => damaged["receipts"][0] = V::Null,
+        }
+        assert!(
+            matches!(reconcile(&d, &damaged, &req, g, AT), Err(Error::State)),
+            "case {i}"
+        );
+        assert!(matches!(checkout(&d, &damaged, g), Err(Error::State)));
+    }
+    let mut other = g.clone();
+    other["actor"] = json!("coach-2");
+    let second = reconcile(&d, accepted, &req, &other, AT).unwrap();
+    assert_eq!(second["replayed"], false);
+    assert_eq!(second["outcome"]["status"], "conflict");
+    assert_eq!(
+        reconcile(&d, &second["next"], &req, g, AT).unwrap()["outcome"]["status"],
+        "applied"
+    );
+    assert_eq!(
+        reconcile(&d, &second["next"], &req, &other, AT).unwrap()["outcome"]["status"],
+        "conflict"
+    );
+}
+
+#[test]
+fn full_valid_journal_accepts_duplicate_only() {
+    let d = domain(&read("cup")).unwrap();
+    let f = read("offline");
+    let g = &f["grant"];
+    let mut s = start(&d, g["scope"].as_str().unwrap(), &f["record"]).unwrap();
+    let mut seed = edit(
+        &checkout(&d, &s, g).unwrap(),
+        "seed",
+        &json!({"shirt":f["record"]["shirt"]}),
+    )
+    .unwrap();
+    let r = reconcile(&d, &s, &seed, g, AT).unwrap();
+    let mut receipt = r["next"]["receipts"][0].clone();
+    for i in 0..4096 {
+        receipt["edit"]["id"] = json!(format!("id-{i}"));
+        s["receipts"].as_array_mut().unwrap().push(receipt.clone());
+    }
+    assert!(matches!(
+        reconcile(&d, &s, &seed, g, AT),
+        Err(Error::Capacity)
+    ));
+    seed["id"] = json!("id-4095");
+    assert_eq!(reconcile(&d, &s, &seed, g, AT).unwrap()["replayed"], true);
+}
