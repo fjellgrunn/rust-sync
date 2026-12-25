@@ -1,4 +1,10 @@
+[![Fjell Sync · Rust. Reconcile offline changes.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/rust-sync.jpg)](https://getfjell.com/sync.html?language=rust)
+
+[Field guide](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Connections](https://getfjell.com/architecture.html?language=rust#part-sync) · [Playbook](https://github.com/fjellgrunn/rust-sync/blob/f2b2792c1548837ab48ec5243e14771f301ca9f8/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
+
 # Fjell Sync · Rust
+
+> Reconcile offline edits. Replay a successful change once, then submit a competing change at the old revision.
 
 Let a disconnected device edit a projection without replacing a full record.
 A server rechecks the grant, chooses the revision, rejects stale changes and
