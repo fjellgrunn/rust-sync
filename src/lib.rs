@@ -1,4 +1,5 @@
-//! Pure disconnected-edit reconciliation. Atomically commit the private next state.
+//! Pure disconnected-edit reconciliation and authorized owner cuts. The host persists state.
+pub mod read1;
 use fjell_schema::{Domain, Invalid, identity, item, key, patch, project};
 use serde_json::{Value as V, json};
 use std::collections::{BTreeSet, HashMap, HashSet};

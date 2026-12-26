@@ -13,5 +13,7 @@ jobs:
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --locked --all-features
+      - run: cargo test --locked --all-targets
       - run: cargo package --locked --list
       - run: cargo run --locked --example demo
+      - run: cargo run --locked --example read1 < fixtures/build-84.json

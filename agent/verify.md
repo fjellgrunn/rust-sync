@@ -1,16 +1,21 @@
-# Verify fjell-sync 0.1.0
+# Verify fjell-sync 0.2.0
 
 ## Reproduce from source
 
-[Baseline 0.1.0 at f2b2792c1548](https://github.com/fjellgrunn/rust-sync/tree/f2b2792c1548837ab48ec5243e14771f301ca9f8) · [Evidence file](https://github.com/fjellgrunn/rust-sync/blob/f2b2792c1548837ab48ec5243e14771f301ca9f8/tests/offline.rs)
+[Baseline 0.2.0 at a44bfa702567](https://github.com/fjellgrunn/rust-sync/tree/a44bfa702567fe746c7b7b89f079ba32b4ea63e7) · [Evidence file](https://github.com/fjellgrunn/rust-sync/blob/a44bfa702567fe746c7b7b89f079ba32b4ea63e7/tests/offline.rs)
 
 Run source checks only from a clean, trusted checkout. An installed package may omit the test suite. Read the test file, fixtures, hooks and service requirements before running any commands. Installation may download dependencies and execute project build steps.
 
 Use Rust 1.89+ and the checked lockfile. Inspect feature flags and ignored cases. Test optional drivers independently.
 
 ```sh
-cargo test --locked --test offline
+cargo test --locked --all-targets
+cargo run --locked --example read1 < fixtures/build-84.json
 ```
+
+For read-1, compare all seven steps to [the fixture](../fixtures/build-84.json).
+Confirm 2 of 9 before all IDs are available. Invalidate Linux 1 at r3,
+retain Mac 2 and reject a continuation after a grant changes.
 
 ## Test the consumer separately
 
