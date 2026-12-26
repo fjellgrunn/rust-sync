@@ -1,6 +1,6 @@
 [![Fjell Sync · Rust. Reconcile offline changes.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/rust-sync.jpg)](https://getfjell.com/sync.html?language=rust)
 
-[Field guide](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Connections](https://getfjell.com/architecture.html?language=rust#part-sync) · [Playbook](https://github.com/fjellgrunn/rust-sync/blob/f2b2792c1548837ab48ec5243e14771f301ca9f8/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
+[Field guide](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Connections](https://getfjell.com/architecture.html?language=rust#part-sync) · [Playbook](https://github.com/fjellgrunn/rust-sync/blob/40e8681232eec981a995e7545474afbd57188a64/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
 
 # Fjell Sync · Rust
 
@@ -11,7 +11,14 @@ A server rechecks the grant, chooses the revision, rejects stale changes and
 remembers the outcome of each operation. The same [offline sequence](fixtures/offline.json)
 is tested in all three languages.
 
-**Source release 0.1.0** · [Specification](https://github.com/fjellgrunn/specification) · [Conformance](https://github.com/fjellgrunn/conformance) · [Playbook](docs/playbooks.md) · [Agent guide](AGENTS.md) · [TypeScript](https://github.com/fjellgrunn/sync) · [Python](https://github.com/fjellgrunn/python-sync)
+**Source version 0.2.0** · [Specification](https://github.com/fjellgrunn/specification) · [Conformance](https://github.com/fjellgrunn/conformance) · [Playbook](docs/playbooks.md) · [Agent guide](AGENTS.md) · [TypeScript](https://github.com/fjellgrunn/sync) · [Python](https://github.com/fjellgrunn/python-sync)
+
+## Which failures are confirmed?
+
+The optional [read-1 consumer](docs/read-1.md) joins authorized, disjoint
+shard snapshots in memory. A newer count withdraws older identities even
+when the number of failures stays the same. Replay all seven cuts with
+`cargo run --locked --example read1 < fixtures/build-84.json`.
 
 ## Run locally
 

@@ -21,3 +21,9 @@ cargo test --locked && cargo run --locked --example demo
 Record the revision and versions used. Keep real customer records and connection
 strings out of reports. When the expected behavior changes, add a small failing
 fixture to [Conformance](https://github.com/fjellgrunn/conformance) and name the affected guarantee.
+
+## Resolve an exact owner cut
+
+Use the [read-1 playbook](read-1.md) and its seven synthetic reads. Verify
+the Linux identity withdrawal, retained Mac support and rejection of old
+cursors before allowing this optional reader in a host.
