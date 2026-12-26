@@ -17,25 +17,53 @@ pub const VIEW: &str = "failed-tests/1";
 const LIMIT: u64 = 4096;
 const MAX_OWNERS: usize = 64;
 
-fn portable_id(id: &Value) -> bool {
-    id.as_str().is_some_and(|s| s.len() <= 128) || id.is_i64()
+// Normalize equivalent integer encodings, including signed zero, before
+// checking scope, creating a cursor or comparing evidence across languages.
+fn integer(value: &Value) -> Option<i64> {
+    let n = value.as_f64()?;
+    (n.fract() == 0.0 && n.abs() <= MAX as f64).then_some(n as i64)
 }
 
-fn valid_scope(scope: &Value) -> bool {
-    scope.as_object().is_some_and(|m| m.len() == 6)
-        && ["audience", "schema", "policy"].iter().all(|key| {
-            scope[key]
-                .as_str()
-                .is_some_and(|s| (1..=128).contains(&s.len()))
-        })
-        && scope["filters"] == json!({})
-        && scope["order"] == json!(["shard", "id"])
-        && scope["key"]["kt"] == "build"
-        && identity(&scope["key"]).is_ok()
-        && portable_id(&scope["key"]["pk"])
-        && scope["key"]["loc"]
-            .as_array()
-            .is_none_or(|parents| parents.iter().all(|p| portable_id(&p["lk"])))
+fn natural(value: &Value) -> Result<u64> {
+    integer(value)
+        .and_then(|n| u64::try_from(n).ok())
+        .ok_or(Error::State)
+}
+
+fn normalize_id(value: &mut Value) {
+    if let Some(id) = integer(value) {
+        *value = Value::from(id);
+    }
+}
+
+fn canonical_scope(scope: &Value) -> Result<Value> {
+    check(
+        scope.as_object().is_some_and(|m| m.len() == 6)
+            && ["audience", "schema", "policy"].iter().all(|key| {
+                scope[key].as_str().is_some_and(|s| {
+                    !s.is_empty() && !s.contains('\0') && s.chars().take(257).count() <= 256
+                })
+            })
+            && scope["filters"] == json!({})
+            && scope["order"] == json!(["shard", "id"])
+            && scope["key"]["kt"] == "build"
+            && identity(&scope["key"]).is_ok(),
+        Error::Scope,
+    )?;
+    // The schema validator checks each kind's alphabet, reserved names and
+    // length. The full parent path must also be free of repeated kinds.
+    let mut normalized = scope.clone();
+    let key = &mut normalized["key"];
+    normalize_id(&mut key["pk"]);
+    if let Some(parents) = key.get_mut("loc").and_then(Value::as_array_mut) {
+        let mut kinds = BTreeSet::from([String::from("build")]);
+        for parent in parents {
+            let kind = parent["kt"].as_str().ok_or(Error::Scope)?;
+            check(kinds.insert(kind.to_owned()), Error::Scope)?;
+            normalize_id(&mut parent["lk"]);
+        }
+    }
+    Ok(normalized)
 }
 
 fn valid_owner(owner: &str) -> bool {
@@ -47,10 +75,9 @@ fn valid_owner(owner: &str) -> bool {
 }
 
 fn revision(value: &Value) -> Result<u64> {
-    value
-        .as_u64()
-        .filter(|n| (1..=MAX).contains(n))
-        .ok_or(Error::State)
+    let n = natural(value)?;
+    check(n > 0, Error::State)?;
+    Ok(n)
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -73,7 +100,9 @@ impl Head {
         check(row["shard"] == issuer, Error::Scope)?;
         let full = row.get("view").is_some() || row.get("build").is_some();
         if full {
-            check(row["view"] == VIEW && row["build"] == *build, Error::Scope)?;
+            let same_build = row["build"] == *build
+                || integer(&row["build"]).is_some_and(|id| build.as_i64() == Some(id));
+            check(row["view"] == VIEW && same_build, Error::Scope)?;
         }
         let size = 4 + 2 * usize::from(full) + usize::from(row.get("ids").is_some());
         check(
@@ -81,15 +110,15 @@ impl Head {
             Error::State,
         )?;
         let rev = revision(&row["rev"])?;
-        let failed = row["failed"].as_u64().ok_or(Error::State)?;
-        let total = row["total"].as_u64().ok_or(Error::State)?;
+        let failed = natural(&row["failed"])?;
+        let total = natural(&row["total"])?;
         check(failed <= total && total <= LIMIT, Error::State)?;
         let ids = if let Some(value) = row.get("ids") {
             let list = value.as_array().ok_or(Error::State)?;
             check(list.len() == failed as usize, Error::State)?;
             let mut ids = Vec::with_capacity(list.len());
             for id in list {
-                let n = id.as_u64().ok_or(Error::State)?;
+                let n = natural(id)?;
                 check(
                     n < total && ids.last().is_none_or(|prev| *prev < n),
                     Error::State,
@@ -160,8 +189,7 @@ impl<'a> Provider<'a> {
         authorize: impl Fn() -> bool + Send + Sync + 'a,
     ) -> Result<Self> {
         check(
-            valid_scope(scope)
-                && (1..=LIMIT as usize).contains(&page_size)
+            (1..=LIMIT as usize).contains(&page_size)
                 && (1..=MAX_OWNERS).contains(&owners.len())
                 && owners.iter().all(|o| valid_owner(o)),
             Error::Scope,
@@ -170,7 +198,7 @@ impl<'a> Provider<'a> {
         check(names.len() == owners.len(), Error::Scope)?;
         Ok(Self {
             authorize: Box::new(authorize),
-            scope: scope.clone(),
+            scope: canonical_scope(scope)?,
             owners: names,
             heads: BTreeMap::new(),
             generation: Arc::new(()),
@@ -245,20 +273,19 @@ impl<'a> Provider<'a> {
         check(
             (self.authorize)()
                 && view == VIEW
-                && *scope == self.scope
+                && canonical_scope(scope)? == self.scope
                 && required.as_object().is_some_and(|m| {
                     m.len() == self.owners.len() && m.keys().all(|k| self.owners.contains(k))
                 }),
             Error::Scope,
         )?;
         check(matches!(detail, "ids" | "count"), Error::State)?;
-        let cuts = self
-            .owners
-            .iter()
-            .map(|owner| revision(&required[owner]))
-            .collect::<Result<Vec<_>>>()?;
-        let binding = json!({"profile": PROFILE, "view": view, "scope": scope,
-                             "required": required, "detail": detail});
+        let mut cuts = BTreeMap::new();
+        for owner in &self.owners {
+            cuts.insert(owner, revision(&required[owner])?);
+        }
+        let binding = json!({"profile": PROFILE, "view": view, "scope": self.scope,
+                             "required": cuts, "detail": detail});
         let mut skip = 0;
         if let Some(c) = cursor {
             check(
@@ -273,7 +300,7 @@ impl<'a> Provider<'a> {
         let (mut observed, mut total) = (0, 0);
         let mut complete = true;
         // The 64-owner and 4096-test bounds keep every sum <= 262144.
-        for (owner, requested) in self.owners.iter().zip(cuts) {
+        for (owner, requested) in cuts {
             let gap = match self.heads.get(owner) {
                 None => "missing",
                 Some(head) if head.rev > requested => "unavailable-history",

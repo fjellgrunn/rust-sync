@@ -354,7 +354,7 @@ fn malformed_data_is_rejected_atomically() {
         ("ids", json!([0, 0])),
         ("ids", json!([0, 3])),
         ("ids", json!(["0", 2])),
-        ("ids", json!([-0.0, 2])),
+        ("ids", json!([-1, 2])),
         ("ids", json!([])),
         ("ids", json!(null)),
         ("extra", json!(true)),
@@ -400,14 +400,14 @@ fn bounded_owner_set_and_page_size() {
         ("extra", json!(0)),
         ("audience", json!("")),
         ("policy", json!(2)),
-        ("schema", json!("x".repeat(129))),
+        ("schema", json!("x".repeat(257))),
         ("key", json!({"kt":"item","pk":0})),
         ("key", json!({"kt":"build","pk":false})),
-        ("key", json!({"kt":"build","pk":-0.0})),
-        ("key", json!({"kt":"build","pk":"x".repeat(129)})),
+        ("key", json!({"kt":"build","pk":-0.5})),
+        ("key", json!({"kt":"build","pk":"x".repeat(257)})),
         (
             "key",
-            json!({"kt":"build","pk":0,"loc":[{"kt":"team","lk":-0.0}]}),
+            json!({"kt":"build","pk":0,"loc":[{"kt":"team","lk":-0.5}]}),
         ),
     ] {
         let mut invalid = scope.clone();
@@ -453,4 +453,132 @@ fn bounded_owner_set_and_page_size() {
         .unwrap()
         .clone()
     );
+}
+
+#[test]
+fn reject_repeated_ancestry_and_malformed_kind_names() {
+    let scope = &fixture()["scope"];
+    for kinds in [
+        vec!["build"],
+        vec!["team", "team"],
+        vec!["team", "season", "team"],
+        vec!["constructor"],
+        vec!["prototype"],
+        vec!["hasOwnProperty"],
+        vec!["1team"],
+        vec!["season-1"],
+        vec!["🌄"],
+        vec!["a", "b", "c", "d", "e", "f"],
+    ] {
+        let mut invalid = scope.clone();
+        invalid["key"]["loc"] =
+            Value::Array(kinds.iter().map(|kind| json!({"kt":kind,"lk":0})).collect());
+        assert!(
+            matches!(
+                Provider::new(&invalid, &["linux"], 1, || true),
+                Err(Error::Scope)
+            ),
+            "{kinds:?}"
+        );
+    }
+    let mut valid = scope.clone();
+    valid["key"]["loc"] = json!([{"kt":"a".repeat(64),"lk":0},{"kt":"b","lk":"0"},{"kt":"c","lk":2},{"kt":"d","lk":3},{"kt":"e","lk":4}]);
+    assert!(Provider::new(&valid, &["linux"], 1, || true).is_ok());
+    valid["key"]["loc"][0]["kt"] = json!("a".repeat(65));
+    assert!(Provider::new(&valid, &["linux"], 1, || true).is_err());
+}
+
+#[test]
+fn exact_cuts_canonicalize_scalar_keys_and_signed_zero() {
+    let mut scope = fixture()["scope"].clone();
+    scope["audience"] = json!("🌄".repeat(256));
+    scope["policy"] = json!("x".repeat(256));
+    scope["schema"] = json!("x".repeat(129));
+    for id in [
+        json!("🌄".repeat(256)),
+        json!("a".repeat(129)),
+        json!(-0.0),
+        json!(-1.0),
+    ] {
+        scope["key"] = json!({"kt":"build","pk":id,"loc":[{"kt":"team","lk":id}]});
+        let mut p = Provider::new(&scope, &["linux"], 1, || true).unwrap();
+        let normalized_id = match id.as_f64() {
+            Some(n) => json!(n as i64),
+            None => id.clone(),
+        };
+        let mut normalized = scope.clone();
+        normalized["key"]["pk"] = normalized_id.clone();
+        normalized["key"]["loc"][0]["lk"] = normalized_id;
+        p.accept("linux",&[json!({"view":VIEW,"build":id,"shard":"linux","rev":1.0,"total":3.0,"failed":2.0,"ids":[-0.0,2.0]}),linux()]).unwrap();
+        let page = p
+            .read(VIEW, &normalized, &json!({"linux":1.0}), "ids", None)
+            .unwrap();
+        assert_eq!(page.binding["scope"], normalized);
+        assert_eq!(page.binding["required"], json!({"linux":1}));
+        assert_eq!(page.answer["ids"], json!([["linux", 0]]));
+        let page2 = p
+            .read(VIEW, &scope, &json!({"linux":1}), "ids", page.next.as_ref())
+            .unwrap();
+        assert_eq!(page2.answer["ids"], json!([["linux", 2]]));
+        let mut b = Provider::new(&normalized, &["linux"], 1, || true).unwrap();
+        b.merge(&p).unwrap();
+        b.accept(
+            "linux",
+            &[json!({"shard":"linux","rev":2,"total":-0.0,"failed":-0.0,"ids":[]})],
+        )
+        .unwrap();
+        assert_eq!(
+            b.read(VIEW, &scope, &json!({"linux":2}), "count", None)
+                .unwrap()
+                .answer["confirmedTotal"],
+            0
+        );
+    }
+    for path in [
+        "/policy",
+        "/schema",
+        "/audience",
+        "/key/pk",
+        "/key/loc/0/lk",
+    ] {
+        for bad in [
+            json!(""),
+            json!("\u{0}"),
+            json!("a".repeat(257)),
+            json!("🌄".repeat(257)),
+            json!(1.1),
+            json!(9007199254740992u64),
+        ] {
+            let mut invalid = scope.clone();
+            *invalid.pointer_mut(path).unwrap() = bad;
+            assert!(matches!(
+                Provider::new(&invalid, &["linux"], 1, || true),
+                Err(Error::Scope)
+            ));
+        }
+    }
+}
+
+#[test]
+fn maximum_cut_pages_cross_owner_boundaries_once() {
+    let scope = &fixture()["scope"];
+    let names: Vec<String> = (0..64).map(|i| format!("{i:02}")).collect();
+    let owners: Vec<_> = names.iter().map(String::as_str).collect();
+    let mut provider = Provider::new(scope, &owners, 4095, || true).unwrap();
+    let mut required = json!({});
+    let mut row = json!({"rev":1,"failed":4096,"total":4096,"ids":(0..4096).collect::<Vec<_>>()});
+    for owner in owners {
+        required[owner] = json!(1);
+        row["shard"] = json!(owner);
+        send(&mut provider, &row);
+    }
+    let first = provider.read(VIEW, scope, &required, "ids", None).unwrap();
+    assert_eq!(first.answer["confirmedCount"], 262144);
+    let second = provider
+        .read(VIEW, scope, &required, "ids", first.next.as_ref())
+        .unwrap();
+    assert_eq!(second.answer["confirmedTotal"], 262144);
+    assert_eq!(second.answer["ids"][0], json!(["00", 4095]));
+    assert_eq!(second.answer["ids"][1], json!(["01", 0]));
+    assert_eq!(second.answer["ids"][4094], json!(["01", 4093]));
 }

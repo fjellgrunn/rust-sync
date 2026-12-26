@@ -32,6 +32,14 @@ fn minimum(input: &[u8]) -> Option<Value> {
         if row["view"] != VIEW || row["build"] != 84 || row["total"] != 3 {
             return None;
         }
+        // Keep the comparison runner's stricter integer syntax independent
+        // of the exact reader, which canonicalizes integral JSON numbers.
+        row["failed"].as_u64()?;
+        if let Some(ids) = row.get("ids") {
+            for id in ids.as_array()? {
+                id.as_u64()?;
+            }
+        }
         let owner = row["shard"].as_str()?;
         provider.accept(owner, std::slice::from_ref(row)).ok()?;
         let rev = row["rev"].as_u64()?;
@@ -133,6 +141,8 @@ mod tests {
     fn strict_shape_and_bounded_input() {
         for (path, bad) in [
             ("/messages/0/view", json!("other")),
+            ("/messages/0/ids", json!([-0.0])),
+            ("/messages/0/failed", json!(1.0)),
             ("/messages/0/build", json!("84")),
             ("/messages/0/total", json!(4)),
             ("/messages/0/shard", json!("hidden")),
