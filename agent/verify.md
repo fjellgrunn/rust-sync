@@ -2,7 +2,7 @@
 
 ## Reproduce from source
 
-[Baseline 0.2.0 at 40e8681232ee](https://github.com/fjellgrunn/rust-sync/tree/40e8681232eec981a995e7545474afbd57188a64) · [Evidence file](https://github.com/fjellgrunn/rust-sync/blob/40e8681232eec981a995e7545474afbd57188a64/tests/offline.rs)
+[Baseline 0.2.0 at a44bfa702567](https://github.com/fjellgrunn/rust-sync/tree/a44bfa702567fe746c7b7b89f079ba32b4ea63e7) · [Evidence file](https://github.com/fjellgrunn/rust-sync/blob/a44bfa702567fe746c7b7b89f079ba32b4ea63e7/tests/offline.rs)
 
 Run source checks only from a clean, trusted checkout. An installed package may omit the test suite. Read the test file, fixtures, hooks and service requirements before running any commands. Installation may download dependencies and execute project build steps.
 

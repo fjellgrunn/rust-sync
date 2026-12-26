@@ -37,11 +37,11 @@
   },
   "evidence": {
     "repository": "https://github.com/fjellgrunn/rust-sync",
-    "revision": "40e8681232eec981a995e7545474afbd57188a64",
+    "revision": "a44bfa702567fe746c7b7b89f079ba32b4ea63e7",
     "referenceVersion": "0.2.0",
     "path": "tests/cut.rs",
-    "sha256": "a3df068a4f567fa61ce72fdcf748d60b11185f0ae712cdf5375d6ba94e5becc4",
-    "url": "https://github.com/fjellgrunn/rust-sync/blob/40e8681232eec981a995e7545474afbd57188a64/tests/cut.rs",
+    "sha256": "151e8e3bf3fe59380020393c74a29b01232f8d00f402a854e478bfbf151c34ff",
+    "url": "https://github.com/fjellgrunn/rust-sync/blob/a44bfa702567fe746c7b7b89f079ba32b4ea63e7/tests/cut.rs",
     "requirements": "Use Rust 1.89+ and the checked lockfile. Inspect feature flags and ignored cases. Test optional drivers independently.",
     "sourceCommands": [
       "cargo test --locked --all-targets",

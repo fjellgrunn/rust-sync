@@ -14,7 +14,7 @@ Persist the outcome and record consistently in the host. An in-memory replay tes
 
 ## Locate the implementation
 
-Use Cargo.lock and cargo metadata to locate the selected crate source. Check the Git revision and active features, including transitive features. The expected entry in the distributed project is `AGENTS.md`. If an older artifact has no guide, compare the version and revision with the [reference checkout](https://github.com/fjellgrunn/rust-sync/tree/40e8681232eec981a995e7545474afbd57188a64). Use the matching guide as an external reference.
+Use Cargo.lock and cargo metadata to locate the selected crate source. Check the Git revision and active features, including transitive features. The expected entry in the distributed project is `AGENTS.md`. If an older artifact has no guide, compare the version and revision with the [reference checkout](https://github.com/fjellgrunn/rust-sync/tree/a44bfa702567fe746c7b7b89f079ba32b4ea63e7). Use the matching guide as an external reference.
 
 Use a checked source revision and its lockfile. A version label alone does not establish registry availability.
 
@@ -24,7 +24,7 @@ Use a checked source revision and its lockfile. A version label alone does not e
 
 Use the updated authority returned by reconciliation. Test a valid replay, reused ID with changed intent and an unauthorized attempt. Keep persistence outside the deterministic state transition.
 
-Find the relevant definitions in [the source map](api.md). Inspect [the source example or test](https://github.com/fjellgrunn/rust-sync/blob/40e8681232eec981a995e7545474afbd57188a64/tests/offline.rs) for concrete argument shapes. Confirm imports with the package's own exports. Avoid paths inside an implementation just because an example can reach them from its source checkout.
+Find the relevant definitions in [the source map](api.md). Inspect [the source example or test](https://github.com/fjellgrunn/rust-sync/blob/a44bfa702567fe746c7b7b89f079ba32b4ea63e7/tests/offline.rs) for concrete argument shapes. Confirm imports with the package's own exports. Avoid paths inside an implementation just because an example can reach them from its source checkout.
 
 ## Ask for a bounded change
 

@@ -68,11 +68,28 @@ assert_eq!(page.answer["ids"], json!([["linux",1]]));
    owner snapshots before serving after restart. This module has no durable
    journal, network transport, historical archive or model annotations.
 
-Limits are 64 distinct ASCII owner names, 256 reports per batch, 4096 tests
-per owner and 1–4096 IDs per page. The largest aggregate is 262144. Host
-labels and string IDs are at most 128 bytes. Keys pass the pinned Rust
-schema validation with up to five immediate-parent-first locations. Keep
-numeric zero distinct from string zero. Use plain JSON integers.
+## Compatibility and limits
+
+The exact reader follows the [TypeScript read provider 0.1.0](https://github.com/fjellgrunn/read-provider/tree/555472e3fe95b4f71dab02a5a5dfe075641da317).
+Each grant permits 1–64 distinct ASCII owner names, 256 reports per batch,
+4096 tests per owner and 1–4096 IDs per page. The largest aggregate is
+262144. Owner names match `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`.
+
+Host labels and string IDs have 1–256 Unicode scalar values and exclude NUL.
+Keys preserve up to five immediate-parent-first locations. The root and
+each parent must have distinct kinds. The pinned Rust schema checks the
+kind alphabet `[A-Za-z][A-Za-z0-9_]{0,63}` and rejects reserved names.
+Exact reads normalize equivalent safe integer encodings, including `-0`
+to numeric `0`. The string `"0"` remains a different ID.
+
+Rust uses an opaque in-process cursor tied to the current generation.
+TypeScript issues string tokens and retains up to 128 continuations.
+The Rust implementation has no optimizer or server-side cursor cache.
+Its host must convert authorization errors to `false` and drop the provider
+when a grant ends. The TypeScript provider can also close an instance.
+Rust can ingest a full authorized payload or a row inside a bound stream.
+For the TypeScript provider, bind view and build in the host and send
+only the row. Both readers check the permitted issuer on each batch.
 
 ## Migration and rollback
 
@@ -89,4 +106,5 @@ adapter. Each synthetic JSON line supplies full Build 84 messages, a
 three-owner minimum revision map and a boolean detail flag. It advances
 the requested cut to the highest observed revision where necessary and
 holds back partial identity lists. Its minimum-revision behavior and output
-shape are specific to those comparison tests. Use `read1` for exact reads.
+shape are specific to those comparison tests. It requires plain unsigned
+integer syntax for counts and IDs. Use `read1` for exact reads.

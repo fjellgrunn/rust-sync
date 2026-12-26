@@ -1,6 +1,6 @@
 [![Fjell Sync · Rust. Reconcile offline changes.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/rust-sync.jpg)](https://getfjell.com/sync.html?language=rust)
 
-[Field guide](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Connections](https://getfjell.com/architecture.html?language=rust#part-sync) · [Playbook](https://github.com/fjellgrunn/rust-sync/blob/40e8681232eec981a995e7545474afbd57188a64/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
+[Field guide](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Connections](https://getfjell.com/architecture.html?language=rust#part-sync) · [Playbook](https://github.com/fjellgrunn/rust-sync/blob/a44bfa702567fe746c7b7b89f079ba32b4ea63e7/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
 
 # Fjell Sync · Rust
 
