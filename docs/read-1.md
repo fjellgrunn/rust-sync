@@ -1,4 +1,4 @@
-# Read Build 84 with a Rust peer
+# Read independent revisions with a Rust peer
 
 The [read-1 profile](https://github.com/fjellgrunn/specification/blob/eaea307349c9fc52f56a4ccca7fab1ab10fc7c38/docs/read-1.md)
 uses one **exact** revision per owner. These clocks advance independently.
