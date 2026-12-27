@@ -1,19 +1,30 @@
-[![Fjell Sync · Rust. Reconcile offline changes.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/rust-sync.jpg)](https://getfjell.com/sync.html?language=rust)
+# fjell-sync · Rust
 
-[Field guide](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Connections](https://getfjell.com/architecture.html?language=rust#part-sync) · [Playbook](https://github.com/fjellgrunn/rust-sync/blob/a44bfa702567fe746c7b7b89f079ba32b4ea63e7/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
+Check out a permitted view and submit a patch with its base revision. Reconciliation distinguishes an exact retry from a conflicting edit.
 
-# Fjell Sync · Rust
+[Source release 0.2.0](https://github.com/fjellgrunn/rust-sync/tree/e396abf186c2644e628a183c79c27419ca9fb3ed) · [Tests](tests) · [Integration checks](docs/playbooks.md)
 
-> Reconcile offline edits. Replay a successful change once, then submit a competing change at the old revision.
+## Reconcile two edits
 
-Let a disconnected device edit a projection without replacing a full record.
-A server rechecks the grant, chooses the revision, rejects stale changes and
-remembers the outcome of each operation. The same [offline sequence](fixtures/offline.json)
-is tested in all three languages.
+Two clients read the same revision. Accept a permitted change from one client and replay it with its original operation ID. The revision should advance once. Check the other client’s older revision before applying its patch.
+
+**Public API** · `start`, `checkout`, `edit`, `reconcile`
+
+## Install in an application
+
+Use Rust 1.89 or later with Git. Add this line under `[dependencies]` in `Cargo.toml`.
+
+```toml
+fjell-sync = { git = "https://github.com/fjellgrunn/rust-sync", rev = "e396abf186c2644e628a183c79c27419ca9fb3ed" }
+```
+
+This command installs `0.2.0`. The [portable comparison](https://getfjell.com/sync.html?language=rust) also covers the original [`0.1.0` release](https://github.com/fjellgrunn/rust-sync/tree/f2b2792c1548837ab48ec5243e14771f301ca9f8). Its examples use the earlier dependency set.
+
+[API reference](https://getfjell.com/sync.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-sync) · [Dependencies](https://getfjell.com/architecture.html?language=rust#part-sync)
 
 **Source version 0.2.0** · [Specification](https://github.com/fjellgrunn/specification) · [Conformance](https://github.com/fjellgrunn/conformance) · [Playbook](docs/playbooks.md) · [Agent guide](AGENTS.md) · [TypeScript](https://github.com/fjellgrunn/sync) · [Python](https://github.com/fjellgrunn/python-sync)
 
-## Which failures are confirmed?
+## Confirm a count at known revisions
 
 The optional [read-1 consumer](docs/read-1.md) joins authorized, disjoint
 shard snapshots in memory. A newer count withdraws older identities even
@@ -88,7 +99,5 @@ is assumed. Design retention and migration before deploying a durable service.
 
 [SQLite authority](https://github.com/fjellgrunn/python-sync/blob/main/src/fjell_sync/sqlite.py)
 shows the transaction boundary, including a durable reply on reconnect.
-
-
 
 The synthetic Cup and Ledger records are adapted from [example-team](https://github.com/fjellgrunn/example-team/tree/785acd728d555d5a5e91841f5bb22b3ba64e72cc/fixtures) under Apache-2.0.
